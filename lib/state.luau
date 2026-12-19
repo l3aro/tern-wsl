@@ -26,14 +26,21 @@ function State.options(): Options
 	if type(raw) ~= "table" then
 		raw = {}
 	end
-	local forward = raw.forward
-	if type(forward) ~= "table" then
-		forward = nil
+	local forward: { string }? = nil
+	if type(raw.forward) == "table" then
+		local entries: { string } = {}
+		for _, entry in raw.forward do
+			if type(entry) == "string" and entry ~= "" then
+				table.insert(entries, entry)
+			end
+		end
+		forward = entries
 	end
 	return {
 		defaultDistro = if type(raw.defaultDistro) == "string" then raw.defaultDistro else nil,
 		autoForward = raw.autoForward ~= false,
 		forwardInAllShells = raw.forwardInAllShells ~= false,
+		forward = forward,
 	}
 end
 
@@ -67,10 +74,14 @@ function State.default_distro(): string?
 	return nil
 end
 
+function State.set_distros(items: { Wsl.Distro })
+	tern.kv.set(K_DISTROS, { items = items })
+end
+
 function State.refresh(cb: ((distros: { Wsl.Distro }?, cx: WindowCx?) -> ())?)
 	Wsl.list(function(items, cx)
 		if items ~= nil then
-			tern.kv.set(K_DISTROS, { items = items })
+			State.set_distros(items)
 		end
 		if cb ~= nil then
 			cb(items, cx)
@@ -79,12 +90,15 @@ function State.refresh(cb: ((distros: { Wsl.Distro }?, cx: WindowCx?) -> ())?)
 end
 
 -- Returns the sequence number of this request; the spawn filter consumes it.
-function State.begin_pending(distro: string?): number
+function State.begin_pending(distro: string?, cwd: string?): number
 	local seq = (tern.kv.get(K_SEQ) or 0) + 1
 	tern.kv.set(K_SEQ, seq)
-	local pending = { kind = "wsl", seq = seq }
+	local pending: { [string]: any } = { kind = "wsl", seq = seq }
 	if distro ~= nil then
 		pending.distro = distro
+	end
+	if cwd ~= nil and cwd ~= "" then
+		pending.cwd = cwd
 	end
 	tern.kv.set(K_PENDING, pending)
 	return seq
@@ -97,10 +111,26 @@ function State.clear_pending(seq: number?)
 	end
 end
 
-function State.take_pending(): any
+local function normalize_dir(p: string): string
+	local s = string.lower((string.gsub(p, "\\", "/")))
+	return (string.gsub(s, "/+$", ""))
+end
+
+-- Consumes the pending request only for a spawn in the directory the pane was
+-- asked to start in, so an unrelated shell elsewhere is never rewritten.
+function State.take_pending(cwd: string?): any
 	local pending = tern.kv.get(K_PENDING)
 	if type(pending) ~= "table" or pending.kind ~= "wsl" then
 		return nil
+	end
+	local expected = pending.cwd
+	if type(expected) == "string" and expected ~= "" then
+		if type(cwd) ~= "string" or cwd == "" then
+			return nil
+		end
+		if normalize_dir(expected) ~= normalize_dir(cwd) then
+			return nil
+		end
 	end
 	tern.kv.set(K_PENDING, nil)
 	return pending
@@ -168,12 +198,21 @@ function State.refresh_mount(distro: string, cb: ((mount: Mount?, cx: WindowCx?)
 end
 
 function State.refresh_mounts()
-	for _, d in State.distros() do
-		local state = string.lower(d.state or "")
-		if string.find(state, "run", 1, true) ~= nil then
-			State.refresh_mount(d.name)
+	Wsl.running(function(names)
+		if names == nil then
+			-- Older wsl.exe without --running: fall back to the state column.
+			for _, d in State.distros() do
+				local state = string.lower(d.state or "")
+				if string.find(state, "run", 1, true) ~= nil then
+					State.refresh_mount(d.name)
+				end
+			end
+			return
 		end
-	end
+		for _, name in names do
+			State.refresh_mount(name)
+		end
+	end)
 end
 
 return State

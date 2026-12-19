@@ -57,11 +57,13 @@ if tern.runtime.os == "windows" then
 	State.refresh()
 
 	tern.on("spawn", function(spec: SpawnSpec): SpawnSpec?
-		local pending = State.take_pending()
+		local pending = State.take_pending(spec.cwd)
 		local native_wsl = is_wsl_program(spec.program)
 		local options = State.options()
+		local rewrite = pending ~= nil or native_wsl
+		local changed = false
 
-		if pending ~= nil or native_wsl then
+		if rewrite then
 			local distro: string? = options.defaultDistro
 			if pending ~= nil and type(pending.distro) == "string" then
 				distro = pending.distro
@@ -83,23 +85,35 @@ if tern.runtime.os == "windows" then
 					table.insert(spec.args, "--cd")
 					table.insert(spec.args, spec.cwd)
 				end
+				changed = true
 			else
 				-- The user's shell is already wsl.exe: only fill in what is missing.
 				if distro ~= nil and not has_opt(spec.args, "-d", "--distribution") then
 					table.insert(spec.args, 1, distro)
 					table.insert(spec.args, 1, "-d")
+					changed = true
 				end
 				if spec.cwd ~= "" and not has_opt(spec.args, "--cd", "--cd") then
 					table.insert(spec.args, 1, spec.cwd)
 					table.insert(spec.args, 1, "--cd")
+					changed = true
 				end
 			end
 		end
 
 		-- In every shell when asked: WSLENV only matters once wsl.exe runs,
 		-- so a PowerShell/cmd pane can enter WSL later and keep the context.
-		if options.autoForward and (pending ~= nil or native_wsl or options.forwardInAllShells) then
-			spec.env.WSLENV = merge_wslenv(spec.env.WSLENV or tern.getenv("WSLENV"), options.forward or FORWARD)
+		if options.autoForward and (rewrite or options.forwardInAllShells) then
+			local merged = merge_wslenv(spec.env.WSLENV or tern.getenv("WSLENV"), options.forward or FORWARD)
+			if merged ~= "" and merged ~= spec.env.WSLENV then
+				spec.env.WSLENV = merged
+				changed = true
+			end
+		end
+
+		-- Tern treats a nil return as "leave the spec unchanged", so every
+		-- rewritten spec must be returned even when autoForward is off.
+		if changed then
 			return spec
 		end
 		return nil

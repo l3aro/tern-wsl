@@ -39,6 +39,7 @@ local function refresh(state: State, cx: BlockCx)
 	Wsl.list(function(items)
 		state.loading = false
 		if items ~= nil then
+			State.set_distros(items)
 			state.distros = items
 			if state.sel > #items then
 				state.sel = math.max(#items, 1)

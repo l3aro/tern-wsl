@@ -56,7 +56,9 @@ tern plugin list
 - 过滤器把 `TERN_PANE`、`TERN_PANE_SOCKET`、`TERN_WINDOW_KEY`、`TERN_EXE`、`TERN_BLOB_DIR` 合并进 `WSLENV`，所以 WSL 里的 Windows `tern` 程序仍能定位到当前窗格。
 - 发行版列表来自 `wsl.exe -l -v`。它的输出是 UTF-16LE，`lib/wsl.luau` 负责解码和解析。
 - **路由**（window half）：`tern.route.open` / `tern.route.link` 把 WSL 里的 Linux 路径和 `file://` 链接映射到 `\\wsl.localhost\<发行版>\...` 或盘符路径。只在本地 host、且焦点窗格属于 WSL 时生效，不会接管普通 Windows 路径。
+  - `tern-wsl://open/<base64url>` 只接受当前发行版列表里已有的名称；其他链接会被拒绝并刷新列表。
 - 打开 WSL 窗格时记录窗格对应的发行版；窗格启动 3 秒后读取该发行版的 `/etc/wsl.conf`，缓存 `[automount] root` 和 `enabled`，供路径转换与路由使用。
+- `WSL: Refresh distributions` 通过 `wsl -l --running -q` 找出正在运行的发行版并刷新它们的挂载配置，不依赖 `wsl -l -v` 状态列的语言。
 - **Chrome**：WSL 标签页的标题和状态栏会显示发行版；状态栏片段可点击打开仪表盘。
 
 ## 选项
@@ -67,14 +69,14 @@ tern plugin list
 |---|---|---|
 | `options.defaultDistro` | WSL 默认发行版 | `WSL: Set default distribution…` 写入 |
 | `options.autoForward` | `true` | 是否合并 `WSLENV` |
-| `options.forward` | 见 `host.luau` | 自定义要转发的 `WSLENV` 条目 |
+| `options.forward` | 见 `host.luau` | 自定义要转发的 `WSLENV` 条目（字符串数组；空数组表示不转发） |
 | `options.forwardInAllShells` | `true` | 是否在所有 shell 窗格（不只 WSL 窗格）设置 `WSLENV` |
 
 ## 已知限制
 
 - 如果某个发行版的 `/etc/wsl.conf` 还没被缓存，路径转换按 WSL 默认的 `/mnt` 处理。打开一次该发行版的 WSL 窗格，或在发行版运行时执行 `WSL: Refresh distributions`，即可缓存。
 - 纯 Linux 路径（`/home/...`）本身不包含发行版信息；复制成 Windows 路径时使用默认发行版。
-- 打开 WSL 窗格的交接依赖 `tern.kv`；理论上存在极窄的并发窗口，代码用序号和 5 秒清理来降低风险。
+- 打开 WSL 窗格的交接依赖 `tern.kv`；请求会记录目标窗格的启动目录，只消费该目录里的下一次 spawn。同一目录、5 秒内的并发 spawn 仍是理论上的窄窗口。
 - 深色/浅色主题和更多 block 行内动作还可以继续做。
 
 ## 结构

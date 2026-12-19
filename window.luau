@@ -74,7 +74,7 @@ local function open_wsl(cx: WindowCx, distro: string?, how: string)
 		cwd = pane.cwd
 	end
 
-	local seq = State.begin_pending(distro)
+	local seq = State.begin_pending(distro, cwd)
 	local opened: number? = nil
 	if how == "split" and pane ~= nil then
 		opened = cx.layout:split(pane.pane, "right", { cwd = cwd })
@@ -262,6 +262,15 @@ if tern.runtime.os == "windows" then
 		return cx.hosts:current().kind == "local"
 	end
 
+	local function known_distro(name: string): boolean
+		for _, d in State.distros() do
+			if d.name == name then
+				return true
+			end
+		end
+		return false
+	end
+
 	local function distro_for(cx: WindowCx, pane: number?, path: string?): string?
 		local known = State.pane_distro(pane)
 		if known ~= nil then
@@ -333,7 +342,14 @@ if tern.runtime.os == "windows" then
 		if encoded ~= nil then
 			local ok, name = pcall(tern.base64.decode, encoded)
 			if ok and type(name) == "string" and name ~= "" then
-				open_wsl(cx, name, "tab")
+				if known_distro(name) then
+					open_wsl(cx, name, "tab")
+				else
+					-- Any surface can produce a link: refuse distro names the
+					-- user hasn't seen in the refreshed list.
+					State.refresh()
+					cx:toast("error", "WSL", "Unknown WSL distribution")
+				end
 				return { handled = true }
 			end
 		end

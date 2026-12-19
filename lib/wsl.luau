@@ -99,6 +99,22 @@ function Wsl.parse_list(text: string): { Distro }
 	return result
 end
 
+-- Parses the names `wsl -l -q` prints, one per line (some builds separate
+-- them with NUL bytes instead of newlines).
+function Wsl.parse_names(text: string): { string }
+	local result: { string } = {}
+	local seen: { [string]: boolean } = {}
+	local cleaned = string.gsub(text, string.char(0), "\n")
+	for line in string.gmatch(cleaned, "[^\r\n]+") do
+		local name = string.match(line, "^%s*(.-)%s*$") or ""
+		if name ~= "" and not seen[name] then
+			seen[name] = true
+			table.insert(result, name)
+		end
+	end
+	return result
+end
+
 -- Lists distros asynchronously. `cb` gets nil when WSL is missing or the
 -- command failed; in a window half `cx` is the fresh window cx.
 function Wsl.list(cb: (distros: { Distro }?, cx: WindowCx?) -> ())
@@ -113,6 +129,23 @@ function Wsl.list(cb: (distros: { Distro }?, cx: WindowCx?) -> ())
 	end)
 	if not ok then
 		cb(nil, nil)
+	end
+end
+
+-- Names of the distros running now. The state column of `wsl -l -v` is
+-- localized, so it can't be matched by word; `--running -q` prints only names.
+function Wsl.running(cb: (names: { string }?) -> ())
+	local ok = pcall(function()
+		tern.process.run({ Wsl.exe(), "-l", "--running", "-q" }, { timeout_ms = 5000 }, function(result)
+			if result.status ~= 0 then
+				cb(nil)
+				return
+			end
+			cb(Wsl.parse_names(Wsl.decode_utf16le(result.stdout)))
+		end)
+	end)
+	if not ok then
+		cb(nil)
 	end
 end
 
