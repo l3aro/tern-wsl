@@ -5,7 +5,7 @@ A WSL bridge for Tern: open **real `wsl.exe` panes** from Tern and carry Tern's 
 ## Installation
 
 ```sh
-tern plugin install github.com/zhenyu-cpu/tern-wsl
+tern plugin install github.com/l3aro/tern-wsl
 # or for development:
 tern plugin link C:\Users\admin\Default-Workspace\tern-wsl
 tern plugin list
