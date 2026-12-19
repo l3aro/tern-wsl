@@ -1,106 +1,106 @@
 # tern-wsl
 
-Tern 的 WSL 桥：从 Tern 里开出**真正的 `wsl.exe` 窗格**，并把 Tern 的窗格上下文带进 WSL。
+A WSL bridge for Tern: open **real `wsl.exe` panes** from Tern and carry Tern's pane context into WSL.
 
-## 安装
+## Installation
 
 ```sh
 tern plugin install github.com/zhenyu-cpu/tern-wsl
-# 或开发时：
+# or for development:
 tern plugin link C:\Users\admin\Default-Workspace\tern-wsl
 tern plugin list
 ```
 
-只支持 Windows 上的 Tern（WSL 只存在于 Windows）。非 Windows 平台不注册命令、路由或 spawn 过滤器；仪表盘 block 仍会打开，并显示“仅 Windows 可用”。
+Only Tern on Windows is supported (WSL exists only on Windows). On non-Windows platforms, no commands, routes or spawn filter are registered; the dashboard block still opens and shows "Windows only".
 
-## 命令
+## Commands
 
-| 命令 | 作用 |
+| Command | Action |
 |---|---|
-| `WSL: New tab…` | 选发行版，在新标签页里打开一个 WSL 窗格 |
-| `WSL: Split right…` | 选发行版，在当前窗格右边分一个 WSL 窗格 |
-| `WSL: Set default distribution…` | 记住默认发行版，之后开 WSL 窗格时使用 |
-| `WSL: Refresh distributions` | 重新读取 `wsl -l -v` |
-| `WSL: Copy focused path as…` | 把当前目录复制成 Linux 路径或 Windows 路径 |
-| `WSL: Open native WSL pane here` | 在手动进入 WSL 的窗格里，另开一个真正的 WSL 窗格 |
+| `WSL: New tab…` | Pick a distribution and open a WSL pane in a new tab |
+| `WSL: Split right…` | Pick a distribution and split a WSL pane to the right of the focused pane |
+| `WSL: Set default distribution…` | Remember the default distribution for later WSL panes |
+| `WSL: Refresh distributions` | Re-read `wsl -l -v` |
+| `WSL: Copy focused path as…` | Copy the current directory as a Linux or Windows path |
+| `WSL: Open native WSL pane here` | From a pane where you entered WSL by hand, open a real WSL pane |
 
-## WSL 仪表盘
+## WSL Dashboard
 
-`WSL: Open dashboard` 打开 block `wsl.distros`：
+`WSL: Open dashboard` opens block `wsl.distros`:
 
-| 按键 / 操作 | 作用 |
+| Key / action | Action |
 |---|---|
-| `j` / `k`，方向键 | 移动选择 |
-| `Enter`，点击行 | 在选中发行版里打开 WSL 标签页 |
-| `d` | 把选中发行版设为插件默认 |
-| `s`，再按一次 `s` | 两段确认后停止该发行版 |
-| `r` | 刷新列表 |
-| `q` / `Escape` | 关闭 block（有确认时先取消确认） |
+| `j` / `k`, arrow keys | Move selection |
+| `Enter`, click a row | Open a WSL tab in the selected distribution |
+| `d` | Set the selected distribution as the plugin default |
+| `s`, then `s` again | Stop the distribution after two-step confirmation |
+| `r` | Refresh the list |
+| `q` / `Escape` | Close the block (cancels a pending confirmation first) |
 
-仪表盘通过自定义链接 `tern-wsl://open/<base64url>` 请求 window half 开标签页，因为 block 的 host half 不直接操作窗口布局。
+The dashboard uses the custom link `tern-wsl://open/<base64url>` to ask the window half to open a tab, since a block's host half cannot manipulate window layout directly.
 
-## 在其他 shell 里进入 WSL
+## Entering WSL from Another Shell
 
-在 PowerShell/cmd 窗格里手动运行 `wsl` 时，Tern 不会把它当作原生 WSL 窗格。插件会：
+When you run `wsl` manually in a PowerShell/cmd pane, Tern does not treat it as a native WSL pane. The plugin:
 
-- 在每个 shell 窗格启动时合并 `WSLENV`，所以手动进入的 WSL 仍能看到 `TERN_PANE`、`TERN_PANE_SOCKET`、`TERN_EXE` 等变量；
-- 识别 `wsl` 命令并提示，用 `WSL: Open native WSL pane here` 开一个真正的 WSL 窗格。
+- merges `WSLENV` into every shell pane at startup, so WSL entered manually still sees `TERN_PANE`, `TERN_PANE_SOCKET`, `TERN_EXE` and the other variables;
+- recognizes the `wsl` command and suggests opening a real WSL pane with `WSL: Open native WSL pane here`.
 
-这不会把已有的子进程变成原生 WSL 窗格，也不会复刻 Tern 的原生 WSL shell integration；在 Tern 之外运行时，插件根本不会加载。
+This does not turn an existing child process into a native WSL pane, and it does not replicate Tern's native WSL shell integration; outside Tern, the plugin does not load at all.
 
-## 它怎么工作
+## How It Works
 
-- **host half** 监听 `spawn`：window half 在 `tern.kv` 里放一个一次性的 `pending` 请求，过滤器把下一次 shell 启动改成 `%SystemRoot%\System32\wsl.exe`，并补上 `-d <发行版>` 和 `--cd <当前目录>`。
-  这样 Tern 会像对待原生 WSL shell 一样，在发行版里注入 shell integration。
-- 当用户本来就把 `shell` 设成 `wsl.exe` 时，过滤器只补缺失的 `-d` / `--cd`。
-- 过滤器把 `TERN_PANE`、`TERN_PANE_SOCKET`、`TERN_WINDOW_KEY`、`TERN_EXE`、`TERN_BLOB_DIR` 合并进 `WSLENV`，所以 WSL 里的 Windows `tern` 程序仍能定位到当前窗格。
-- 发行版列表来自 `wsl.exe -l -v`。它的输出是 UTF-16LE，`lib/wsl.luau` 负责解码和解析。
-- **路由**（window half）：`tern.route.open` / `tern.route.link` 把 WSL 里的 Linux 路径和 `file://` 链接映射到 `\\wsl.localhost\<发行版>\...` 或盘符路径。只在本地 host、且焦点窗格属于 WSL 时生效，不会接管普通 Windows 路径。
-  - `tern-wsl://open/<base64url>` 只接受当前发行版列表里已有的名称；其他链接会被拒绝并刷新列表。
-- 打开 WSL 窗格时记录窗格对应的发行版；窗格启动 3 秒后读取该发行版的 `/etc/wsl.conf`，缓存 `[automount] root` 和 `enabled`，供路径转换与路由使用。
-- `WSL: Refresh distributions` 通过 `wsl -l --running -q` 找出正在运行的发行版并刷新它们的挂载配置，不依赖 `wsl -l -v` 状态列的语言。
-- **Chrome**：WSL 标签页的标题和状态栏会显示发行版；状态栏片段可点击打开仪表盘。
+- **Host half** listens for `spawn`: the window half puts a one-shot `pending` request in `tern.kv`, and the filter rewrites the next shell spawn to `%SystemRoot%\System32\wsl.exe` with `-d <distribution>` and `--cd <current directory>`.
+  This makes Tern inject shell integration inside the distribution just like for a native WSL shell.
+- When the user already set `shell` to `wsl.exe`, the filter only fills in the missing `-d` / `--cd`.
+- The filter merges `TERN_PANE`, `TERN_PANE_SOCKET`, `TERN_WINDOW_KEY`, `TERN_EXE`, `TERN_BLOB_DIR` into `WSLENV`, so the Windows `tern` program inside WSL can still locate the current pane.
+- The distribution list comes from `wsl.exe -l -v`. Its output is UTF-16LE; `lib/wsl.luau` handles decoding and parsing.
+- **Routes** (window half): `tern.route.open` / `tern.route.link` map Linux paths and `file://` links inside WSL to `\\wsl.localhost\<distribution>\...` or drive paths. They only apply on a local host and when the focused pane belongs to WSL; normal Windows paths are left alone.
+  - `tern-wsl://open/<base64url>` only accepts names already present in the current distribution list; other links are rejected and trigger a refresh.
+- Opening a WSL pane records the distribution for that pane; 3 seconds after startup it reads that distribution's `/etc/wsl.conf` and caches `[automount] root` and `enabled` for path conversion and routing.
+- `WSL: Refresh distributions` uses `wsl -l --running -q` to find running distributions and refresh their mount configuration, independent of the language of `wsl -l -v`'s state column.
+- **Chrome**: WSL tab titles and the status bar show the distribution; the status bar segment is clickable and opens the dashboard.
 
-## 选项
+## Options
 
-目前没有 settings 页面，选项存在插件数据目录的 `kv.json` 里（`tern.kv`）：
+There is no settings page yet; options live in `kv.json` in the plugin data directory (`tern.kv`):
 
-| 键 | 默认 | 说明 |
+| Key | Default | Description |
 |---|---|---|
-| `options.defaultDistro` | WSL 默认发行版 | `WSL: Set default distribution…` 写入 |
-| `options.autoForward` | `true` | 是否合并 `WSLENV` |
-| `options.forward` | 见 `host.luau` | 自定义要转发的 `WSLENV` 条目（字符串数组；空数组表示不转发） |
-| `options.forwardInAllShells` | `true` | 是否在所有 shell 窗格（不只 WSL 窗格）设置 `WSLENV` |
+| `options.defaultDistro` | WSL default distribution | Written by `WSL: Set default distribution…` |
+| `options.autoForward` | `true` | Whether to merge `WSLENV` |
+| `options.forward` | See `host.luau` | Custom `WSLENV` entries to forward (array of strings; an empty array forwards nothing) |
+| `options.forwardInAllShells` | `true` | Whether to set `WSLENV` in all shell panes, not just WSL panes |
 
-## 已知限制
+## Known Limitations
 
-- 如果某个发行版的 `/etc/wsl.conf` 还没被缓存，路径转换按 WSL 默认的 `/mnt` 处理。打开一次该发行版的 WSL 窗格，或在发行版运行时执行 `WSL: Refresh distributions`，即可缓存。
-- 纯 Linux 路径（`/home/...`）本身不包含发行版信息；复制成 Windows 路径时使用默认发行版。
-- 打开 WSL 窗格的交接依赖 `tern.kv`；请求会记录目标窗格的启动目录，只消费该目录里的下一次 spawn。同一目录、5 秒内的并发 spawn 仍是理论上的窄窗口。
-- 深色/浅色主题和更多 block 行内动作还可以继续做。
+- If a distribution's `/etc/wsl.conf` has not been cached yet, path conversion assumes WSL's default `/mnt`. Open a WSL pane for that distribution once, or run `WSL: Refresh distributions` while it is running, to cache it.
+- A pure Linux path (`/home/...`) carries no distribution information; copying it as a Windows path uses the default distribution.
+- The handoff for opening a WSL pane relies on `tern.kv`; the request records the target pane's launch directory and only consumes the next spawn in that directory. A concurrent spawn in the same directory within the 5-second window is still a theoretical narrow race.
+- Dark/light themes and more inline block actions can still be improved.
 
-## 结构
+## Structure
 
 ```text
 plugin.toml
-host.luau        spawn 过滤器、发行版刷新、仪表盘 block 定义
-window.luau      palette 命令、路由、交接请求
-lib/wsl.luau     wsl.exe 定位、UTF-16LE 解码、-l -v 解析
-lib/state.luau   kv 键、选项、pending 序号
-lib/path.luau    Windows <-> WSL 纯路径转换
-lib/dashboard.luau  WSL 仪表盘 block
+host.luau        spawn filter, distribution refresh, dashboard block definition
+window.luau      palette commands, routes, handoff requests
+lib/wsl.luau     wsl.exe discovery, UTF-16LE decoding, -l -v parsing
+lib/state.luau   kv keys, options, pending sequence
+lib/path.luau    pure Windows <-> WSL path conversion
+lib/dashboard.luau  WSL dashboard block
 ```
 
-## 开发
+## Development
 
 ```sh
 tern plugin link .
-tern plugin types .   # 生成 tern.d.luau 给 luau-lsp
+tern plugin types .   # generate tern.d.luau for luau-lsp
 tern plugin reload
 ```
 
-`tern.d.luau` 是生成文件，已在 `.gitignore` 里。
+`tern.d.luau` is generated and already in `.gitignore`.
 
-## 许可
+## License
 
-MIT，见 [LICENSE](LICENSE)。
+MIT, see [LICENSE](LICENSE).
