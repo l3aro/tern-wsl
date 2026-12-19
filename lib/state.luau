@@ -159,6 +159,19 @@ function State.pane_distro(pane: number?): string?
 	return if type(value) == "string" then value else nil
 end
 
+function State.clear_pane_distro(pane: number)
+	local map = tern.kv.get(K_PANE_DISTRO)
+	if type(map) ~= "table" then
+		return
+	end
+	local key = tostring(pane)
+	if map[key] == nil then
+		return
+	end
+	map[key] = nil
+	tern.kv.set(K_PANE_DISTRO, map)
+end
+
 function State.mount(distro: string?): Mount
 	local mounts = tern.kv.get(K_MOUNTS)
 	if distro ~= nil and type(mounts) == "table" and type(mounts[distro]) == "table" then

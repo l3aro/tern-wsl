@@ -406,6 +406,7 @@ if tern.runtime.os == "windows" then
 
 	tern.on("pane_closed", function(ev)
 		nested[ev.pane] = nil
+		State.clear_pane_distro(ev.pane)
 	end)
 
 	tern.command({
